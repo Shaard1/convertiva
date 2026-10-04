@@ -77,14 +77,6 @@ export function Footer() {
 
         <div className="mt-8 flex flex-col gap-3 border-t border-[var(--border)]/70 pt-5 text-sm text-[var(--muted-foreground)] md:flex-row md:items-center md:justify-between">
           <p className="text-center md:text-left">© 2026 {APP_NAME}. All rights reserved.</p>
-          <div className="flex items-center justify-center gap-4 md:justify-end">
-            <Link href="/privacy-policy" prefetch={false} className={linkClass}>
-              Privacy
-            </Link>
-            <Link href="/terms" prefetch={false} className={linkClass}>
-              Terms
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

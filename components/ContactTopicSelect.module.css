@@ -1,0 +1,16 @@
+.root { position: relative; display: grid; gap: 8px; min-width: 0; }
+.root .trigger { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); padding: 12px; color: var(--foreground); font-size: 14px; font-weight: 400; text-align: left; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease; }
+.trigger:hover, .trigger[aria-expanded="true"] { border-color: var(--primary); background: var(--card-muted); }
+.trigger[aria-expanded="true"], .trigger:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.chevron { flex: none; color: var(--muted-foreground); transition: transform 180ms ease, color 150ms ease; }
+.chevron[data-open="true"] { color: var(--primary); transform: rotate(180deg); }
+.menu { position: absolute; z-index: 60; top: calc(100% + 7px); left: 0; width: 100%; display: grid; gap: 5px; max-height: min(320px, 50svh); overflow-y: auto; margin: 0; padding: 7px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); border-radius: var(--radius-notice); background: var(--card); box-shadow: 0 14px 32px #15221d20, 0 3px 8px #15221d12; list-style: none; transform-origin: top; animation: menu-enter 160ms cubic-bezier(.2, .8, .2, 1) both; }
+.option { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--radius-control); color: var(--muted-foreground); font-size: 14px; cursor: pointer; transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease; }
+.option:hover, .option:focus { border-color: var(--border); background: var(--background-secondary); color: var(--foreground); }
+.option[aria-selected="true"] { border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); background: var(--accent-soft); color: var(--foreground); }
+.option:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.option svg { flex: none; color: var(--primary); }
+@keyframes menu-enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 44em) { .menu { position: static; } }
+@media (prefers-reduced-motion: reduce) { .trigger, .chevron, .option { transition: none; } .menu { animation: none; } }
