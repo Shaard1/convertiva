@@ -19,6 +19,7 @@ const converterLinks: FooterLink[] = [
 ];
 
 const resourceLinks: FooterLink[] = [
+  { label: "Developers", href: "/developers" },
   { label: "Formats", href: "/formats" },
   { label: "How it works", href: "/how-it-works" },
   { label: "Pricing", href: "/pricing" },

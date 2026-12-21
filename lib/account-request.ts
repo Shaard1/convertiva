@@ -9,6 +9,6 @@ export async function accountRequest<T>(path: string, method = "GET", body?: unk
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await result.json();
-  if (!result.ok) throw Error(payload.error?.message ?? payload.message ?? "The request failed.");
+  if (!result.ok) throw Error((typeof payload.error === "string" ? payload.error : payload.error?.message) ?? payload.message ?? "The request failed.");
   return payload.data;
 }

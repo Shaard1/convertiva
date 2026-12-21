@@ -1,3 +1,4 @@
+import { notifyCompletion } from "@/lib/job-notification";
 import {
   CapacityExceededError,
 } from "@/lib/capacity";
@@ -656,6 +657,7 @@ async function recordUsageEvent(job: StoredConversionJob) {
     return;
   }
 
+  await notifyCompletion(job.id);
   const { error } = await supabase.from("conversion_usage_events").insert({
     api_key_id: job.apiKeyId,
     user_id: job.userId,

@@ -1,0 +1,134 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Convertiva job API",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/operations": {
+      "get": {
+        "summary": "List conversion engines and formats",
+        "responses": {
+          "200": {
+            "description": "List conversion engines and formats"
+          },
+          "default": {
+            "description": "Error"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/jobs": {
+      "post": {
+        "summary": "Submit one task",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "job",
+                  "files"
+                ],
+                "properties": {
+                  "job": {
+                    "type": "string",
+                    "description": "JSON containing a single conversion task"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "202": {
+            "description": "Queued"
+          },
+          "422": {
+            "description": "Failed"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{jobId}": {
+      "parameters": [
+        {
+          "name": "jobId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read job status",
+        "responses": {
+          "200": {
+            "description": "Read job status"
+          },
+          "default": {
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{jobId}/download": {
+      "parameters": [
+        {
+          "name": "jobId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Download one file or ZIP",
+        "responses": {
+          "200": {
+            "description": "Download one file or ZIP"
+          },
+          "default": {
+            "description": "Error"
+          }
+        }
+      }
+    }
+  }
+}
