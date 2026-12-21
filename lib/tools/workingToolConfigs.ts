@@ -1,3 +1,5 @@
+import { specialist } from "./specialist";
+
 export type WorkingToolStep = {
   title: string;
   description: string;
@@ -5,6 +7,7 @@ export type WorkingToolStep = {
 
 export type WorkingToolConfig = {
   toolId:
+    | keyof typeof specialist
     | "compress-pdf"
     | "merge-pdf"
     | "create-archive"
@@ -32,7 +35,32 @@ export type WorkingToolConfig = {
   steps: WorkingToolStep[];
 };
 
+function specialistConfig(toolId: keyof typeof specialist): WorkingToolConfig {
+  const { inputs, outputs } = specialist[toolId];
+  const formats = inputs.join(", ").toUpperCase();
+  return {
+    toolId, apiRoute: "/api/specialist/" + toolId, inputMode: "single-file",
+    accept: inputs.map(ext => "." + ext).join(","),
+    outputFormats: outputs.map(value => ({ value, label: value.toUpperCase() })),
+    uploadTitle: "Choose a file", uploadSubtitle: formats + " · Up to 50 MiB",
+    selectButtonLabel: "Choose file", convertButtonLabel: "Convert",
+    idleHelperText: "Choose one supported file.", processingHelperText: "Processing your file…",
+    resultLabel: "Converted file",
+    steps: [
+      { title: "Choose a file", description: "Upload one of these formats: " + formats },
+      { title: "Select output", description: "Choose the target format and start conversion." },
+      { title: "Download", description: "Save the result before leaving the page." },
+    ],
+  };
+}
+
 export const workingToolConfigs: Record<WorkingToolConfig["toolId"], WorkingToolConfig> = {
+  "presentation-converter": specialistConfig("presentation-converter"),
+  "ebook-converter": specialistConfig("ebook-converter"),
+  "font-converter": specialistConfig("font-converter"),
+  "vector-converter": specialistConfig("vector-converter"),
+  "cad-converter": specialistConfig("cad-converter"),
+  "pdf-ocr": specialistConfig("pdf-ocr"),
   "archive-converter": {
     toolId: "archive-converter",
     apiRoute: "/api/archive-converter",

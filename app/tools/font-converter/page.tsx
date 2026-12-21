@@ -1,5 +1,5 @@
-import { ToolPlaceholderPage } from "@/components/ToolPlaceholderPage";
+import { WorkingToolPage } from "@/components/WorkingToolPage";
 
 export default function Page() {
-  return <ToolPlaceholderPage toolId="font-converter" />;
+  return <WorkingToolPage toolId="font-converter" />;
 }
