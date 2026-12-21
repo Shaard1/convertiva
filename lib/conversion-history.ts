@@ -27,7 +27,7 @@ function sanitizePathSegment(value: string) {
 
 function buildStoragePath(user: AuthUser, file: ConvertedFile) {
   const timestamp = new Date(file.convertedAt).getTime();
-  return `${user.id}/${timestamp}-${sanitizePathSegment(file.fileName)}`;
+  return `${user.id}/${timestamp}-${crypto.randomUUID()}-${sanitizePathSegment(file.fileName)}`;
 }
 
 function mapHistoryRow(row: ConversionHistoryRow, signedUrl: string): ConversionHistoryItem {
@@ -105,7 +105,7 @@ export async function saveAuthenticatedConversionHistory(
         .from(STORAGE_BUCKET)
         .upload(storagePath, file.blob, {
           contentType: file.mimeType,
-          upsert: true,
+          upsert: false,
         });
 
       if (uploadError) {
@@ -124,6 +124,8 @@ export async function saveAuthenticatedConversionHistory(
       });
 
       if (insertError) {
+        const cleanup = await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+        if (cleanup.error) console.warn("History upload cleanup failed");
         return { error: insertError.message };
       }
     }
