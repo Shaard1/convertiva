@@ -26,6 +26,13 @@ export default function Account() {
     return () => { active = false; };
   }, [user]);
 
+  async function billing(portal: boolean) {
+    try {
+      const { url } = await accountRequest<{ url: string }>("/api/billing" + (portal ? "?portal" : ""), "POST");
+      window.location.assign(url);
+    } catch { setMessage("Test billing is unavailable. Check the sandbox configuration."); }
+  }
+
   async function remove(id: string) {
     if (!confirm(id === "all" ? "Permanently delete all saved image history?" : "Permanently delete this file?")) return;
     try {
@@ -60,6 +67,11 @@ export default function Account() {
         <label>New password <input required type="password" name="password" autoComplete="new-password" minLength={12} className="rounded-lg border p-2" /></label>
         <button className="underline">Change password</button>
       </form>
+      {process.env.NEXT_PUBLIC_TEST_BILLING === "true" && <section className="space-y-3">
+        <h2 className="text-xl font-semibold">Test subscription · 300 daily conversions</h2>
+        <button className="button-primary" onClick={() => billing(false)}>Open test checkout</button>
+        <button className="ml-3 underline" onClick={() => billing(true)}>Invoices and cancellation</button>
+      </section>}
       <p role="status">{message}</p>
       <h2 className="text-2xl font-semibold">Recent images</h2>
       <p>Up to 20 unexpired results · {formatFileSize(history.reduce((sum, item) => sum + item.size, 0))} shown</p>

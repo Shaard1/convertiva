@@ -1,3 +1,4 @@
+import { accountLimit } from "@/lib/plan-limit";
 import { createClient } from "@supabase/supabase-js";
 import JSZip from "jszip";
 import { NextResponse } from "next/server";
@@ -310,7 +311,7 @@ async function getRequestIdentity(request: Request): Promise<RequestIdentity> {
         key: `user:${user.id}`,
         userId: user.id,
         accessToken: token,
-        limit: CONVERSION_POLICIES.authenticated.dailyLimit,
+        limit: await accountLimit(usageClient, user.id),
         policyName: "authenticated",
         conversionsUsed: data?.conversions_used ?? 0,
       };

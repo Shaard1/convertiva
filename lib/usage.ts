@@ -1,3 +1,4 @@
+import { accountLimit } from "@/lib/plan-limit";
 import {
   CONVERSION_POLICIES,
   GUEST_DAILY_LIMIT,
@@ -199,7 +200,7 @@ export async function getAuthenticatedUsage(user: AuthUser): Promise<UserUsage> 
 
   return buildUsage(
     data?.conversions_used ?? 0,
-    CONVERSION_POLICIES.authenticated.dailyLimit,
+    await accountLimit(supabase, user.id),
     false,
     date,
   );

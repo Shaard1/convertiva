@@ -1,3 +1,4 @@
+import { accountLimit } from "@/lib/plan-limit";
 import { createHmac } from "node:crypto";
 import { authenticateSupabaseUser } from "@/lib/api-keys";
 import { createConversionJob, getConversionJob, getConversionJobOutputs } from "@/lib/conversion-jobs";
@@ -35,16 +36,17 @@ export async function submitBrowserJob(request: Request, tool: "audio" | "video"
     operation: "convert", tool, output_format: form.get("outputFormat"), options,
   } } }));
   const policy = CONVERSION_POLICIES[user ? "authenticated" : "guest"];
+  const dailyLimit = user ? await accountLimit(db, user.id) : policy.dailyLimit;
   const kind = user ? "authenticated" : "guest";
   const args = { p_amount: 1, p_day: getUsageDate(),
     ...(user ? { p_user_id: user.id } : { p_guest_key: getGuestUsageKey(request) }) };
-  const { data, error } = await db.rpc("reserve_" + kind + "_conversion_usage", { ...args, p_limit: policy.dailyLimit });
+  const { data, error } = await db.rpc("reserve_" + kind + "_conversion_usage", { ...args, p_limit: dailyLimit });
   if (error || !data?.[0]) return buildToolErrorResponse("Could not reserve usage.", 503);
   if (!data[0].allowed) return buildToolErrorResponse("Daily limit reached.", 429);
   try {
     const { job } = await createConversionJob(payload, {
       type: "browser", userId: user?.id ?? null, apiKeyId: null,
-      dailyConversionLimit: policy.dailyLimit, rateLimitPerMinute: 20,
+      dailyConversionLimit: dailyLimit, rateLimitPerMinute: 20,
     });
     return Response.json({ id: job.id, ticket: ticket(job.id, secret) },
       { status: 202, headers: { "Cache-Control": "private, no-store" } });
