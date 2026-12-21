@@ -10,6 +10,7 @@ type FooterLink = {
 };
 
 const converterLinks: FooterLink[] = [
+  { label: "PDF and image editor", href: "/utilities" },
   { label: "Image Converter", href: "/tools/image-converter" },
   { label: "Video Converter", href: "/tools/video-converter" },
   { label: "Audio Converter", href: "/tools/audio-converter" },
