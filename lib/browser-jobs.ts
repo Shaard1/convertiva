@@ -60,6 +60,15 @@ export async function readBrowserJob(request: Request) {
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!secret || !/^job_[a-f0-9-]{36}$/.test(id) || !secretsMatch(getBearerSecret(request), ticket(id, secret)))
     return buildToolErrorResponse("Invalid job ticket.", 403);
+  if (request.method === "DELETE") {
+    const db = getSupabaseAdminClient();
+    if (!db) return buildToolErrorResponse("Queue offline.", 503);
+    const { data, error } = await db.from("conversion_platform_jobs")
+      .update({ status: "failed", error: "Cancelled", worker_lease_expires_at: null })
+      .eq("id", id).in("status", ["queued", "processing"]).select("id");
+    if (error || !data?.length) return buildToolErrorResponse("Job is no longer active.", 409);
+    return new Response(null, { status: 204 });
+  }
   const job = await getConversionJob(id);
   if (!job) return buildToolErrorResponse("Job expired.", 404);
   if (job.status === "failed") return buildToolErrorResponse("Conversion failed. Check the source and format.", 422);

@@ -43,7 +43,7 @@ export async function POST(request: Request, routeContext: RouteContext) {
         typeof payload.error === "string"
           ? payload.error
           : "Conversion failed.";
-      const job = await failWorkerConversionJob(jobId, message);
+      const job = await failWorkerConversionJob(jobId, message, Number(request.headers.get("X-Job-Attempt")));
 
       return createApiSuccessResponse(context, serializeJob(job).data);
     },

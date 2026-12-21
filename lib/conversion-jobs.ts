@@ -54,6 +54,7 @@ const DEFAULT_OUTPUT_OPTIONS: OutputOptions = {
 type StoredConversionJob = Omit<ConversionJobRecord, "inputFiles" | "outputFiles"> & {
   userId: string | null;
   apiKeyId: string | null;
+  attempt: number;
   convertTask: ConversionTaskRequest;
   inputUploads: File[];
   inputFiles: StoredConversionJobFile[];
@@ -65,6 +66,7 @@ type StoredConversionJob = Omit<ConversionJobRecord, "inputFiles" | "outputFiles
 const conversionJobs = new Map<string, StoredConversionJob>();
 
 type JobRow = {
+  attempt_count: number;
   id: string;
   status: ConversionJobRecord["status"];
   created_at: string;
@@ -347,6 +349,7 @@ function createJob(
   const timestamp = nowIso();
   const job: StoredConversionJob = {
     id: `job_${crypto.randomUUID()}`,
+    attempt: 0,
     status: "uploading",
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -400,6 +403,7 @@ function mapJobRow(row: JobRow, files: JobFileRow[]): StoredConversionJob {
 
   return {
     id: row.id,
+    attempt: row.attempt_count,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -458,6 +462,7 @@ function serializeWorkerJob(job: StoredConversionJob) {
   return {
     data: {
       ...toPublicJob(job),
+      attempt: job.attempt,
       task: job.convertTask,
       inputFiles: job.inputFiles.map((file) => ({
         ...toPublicFile(file),
@@ -616,7 +621,10 @@ async function persistJobStatus(job: StoredConversionJob) {
       worker_lease_expires_at:
         job.status === "processing" ? undefined : null,
     })
-    .eq("id", job.id);
+    .eq("id", job.id)
+    .eq("attempt_count", job.attempt)
+    .in("status", ["uploading", "queued", "processing"])
+    .select("id").single();
 
   if (error) {
     throw new ConversionJobError("Could not update the conversion job.", 503);
@@ -630,20 +638,14 @@ async function persistOutputFiles(job: StoredConversionJob) {
     return;
   }
 
-  const { error } = await supabase.from("conversion_platform_files").upsert(
-    job.outputFiles.map((file) => ({
-      id: file.id,
-      job_id: job.id,
-      role: "output",
-      file_name: file.fileName,
-      mime_type: file.mimeType,
-      size_bytes: file.size,
-      storage_path: file.storagePath,
-    })),
-  );
-
-  if (error) {
-    throw new ConversionJobError("Could not persist converted outputs.", 503);
+  const { data, error } = await supabase.rpc("finish_conversion_attempt", {
+    p_job: job.id, p_attempt: job.attempt, p_files: job.outputFiles,
+  });
+  if (error) throw new ConversionJobError("Could not persist converted outputs.", 503);
+  if (!data) {
+    const paths = job.outputFiles.flatMap(file => file.storagePath ? [file.storagePath] : []);
+    if (paths.length) await supabase.storage.from(JOB_STORAGE_BUCKET).remove(paths);
+    throw new ConversionJobError("This attempt is no longer active.", 409);
   }
 }
 
@@ -824,7 +826,7 @@ async function loadStoredJob(jobId: string) {
 
   const { data: jobRow, error: jobError } = await supabase
     .from("conversion_platform_jobs")
-    .select("id,status,created_at,updated_at,expires_at,error,task_payload,user_id,api_key_id,idempotency_owner,idempotency_key_hash,request_fingerprint")
+    .select("id,attempt_count,status,created_at,updated_at,expires_at,error,task_payload,user_id,api_key_id,idempotency_owner,idempotency_key_hash,request_fingerprint")
     .eq("id", jobId)
     .maybeSingle();
 
@@ -862,6 +864,7 @@ async function loadNextQueuedJob() {
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0] ?? null;
 
     if (job) {
+      job.attempt++;
       job.status = "processing";
       job.updatedAt = nowIso();
     }
@@ -910,6 +913,7 @@ async function loadNextQueuedWorkerJob(tools: ConversionToolName[] = []) {
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0] ?? null;
 
     if (job) {
+      job.attempt++;
       job.status = "processing";
       job.updatedAt = nowIso();
     }
@@ -1294,7 +1298,6 @@ export async function processConversionJob(jobId: string) {
       job.status = "finished";
       job.updatedAt = nowIso();
       await persistOutputFiles(job);
-      await persistJobStatus(job);
       await recordUsageEvent(job);
     } catch (error) {
       const capacityExceeded = error instanceof CapacityExceededError;
@@ -1390,6 +1393,7 @@ export async function getWorkerJobInputFile(jobId: string, fileId: string) {
 export async function completeWorkerConversionJob(
   jobId: string,
   files: File[],
+  attempt: number,
 ) {
   const job = await loadJobForProcessing(jobId);
 
@@ -1398,9 +1402,8 @@ export async function completeWorkerConversionJob(
   }
 
   try {
-    if (job.status !== "processing") {
-      throw new ConversionJobError("Conversion job is not processing.", 409);
-    }
+    if (job.status !== "processing" || job.attempt !== attempt) throw new ConversionJobError("Inactive worker attempt.", 409);
+
 
     if (!files.length) {
       throw new ConversionJobError("At least one output file is required.");
@@ -1458,7 +1461,6 @@ export async function completeWorkerConversionJob(
     job.updatedAt = nowIso();
 
     await persistOutputFiles(job);
-    await persistJobStatus(job);
     await recordUsageEvent(job);
 
     return toPublicJob(job);
@@ -1470,6 +1472,7 @@ export async function completeWorkerConversionJob(
 export async function failWorkerConversionJob(
   jobId: string,
   message: string,
+  attempt: number,
 ) {
   const job = await loadJobForProcessing(jobId);
 
@@ -1478,12 +1481,8 @@ export async function failWorkerConversionJob(
   }
 
   try {
-    if (job.status === "finished") {
-      throw new ConversionJobError(
-        "Finished jobs cannot be marked failed.",
-        409,
-      );
-    }
+    if (job.status !== "processing" || job.attempt !== attempt) throw new ConversionJobError("Inactive worker attempt.", 409);
+
 
     job.status = "failed";
     job.error = "Conversion failed in the processing worker.";

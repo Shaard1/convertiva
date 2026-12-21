@@ -11,13 +11,13 @@ const secret = process.env.CONVERSION_WORKER_SECRET;
 if (!secret || (origin.protocol !== "https:" && !["localhost","127.0.0.1"].includes(origin.hostname)))
   throw Error("Configure the worker secret and a trusted HTTPS or local API origin.");
 
-async function call(path, body) {
+async function call(path, body, attempt) {
   const url = new URL(path, origin);
   if (url.origin !== origin.origin) throw Error("Invalid worker destination");
   const json = body && !(body instanceof FormData);
   const response = await fetch(url, {
     method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(120000),
-    headers: { Authorization: "Bearer " + secret, ...(json ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(attempt ? { "X-Job-Attempt": String(attempt) } : {}), Authorization: "Bearer " + secret, ...(json ? { "Content-Type": "application/json" } : {}) },
     body: json ? JSON.stringify(body) : body,
   });
   if (!response.ok) throw Error("Worker request failed " + response.status);
@@ -43,7 +43,7 @@ async function convert(job) {
     if (!size || size > 100 * 1024 * 1024) throw Error("Invalid output size");
     const form = new FormData();
     form.append("files", new Blob([await readFile(target)], { type: "application/octet-stream" }), "converted." + format);
-    await call("/api/v1/workers/jobs/" + job.id + "/outputs", form);
+    await call("/api/v1/workers/jobs/" + job.id + "/outputs", form, job.attempt);
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
@@ -53,7 +53,7 @@ for (;;) {
     const { job } = (await response.json()).data;
     if (job) {
       try { await convert(job); }
-      catch { await call("/api/v1/workers/jobs/" + job.id + "/fail", { error: "Office conversion failed" }); }
+      catch { await call("/api/v1/workers/jobs/" + job.id + "/fail", { error: "Office conversion failed" }, job.attempt); }
     }
   } catch { console.error("Office worker request failed"); }
   await delay(5000);

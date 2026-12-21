@@ -43,7 +43,7 @@ export async function POST(request: Request, routeContext: RouteContext) {
         );
       }
 
-      const job = await completeWorkerConversionJob(jobId, files);
+      const job = await completeWorkerConversionJob(jobId, files, Number(request.headers.get("X-Job-Attempt")));
 
       return createApiSuccessResponse(context, serializeJob(job).data);
     },

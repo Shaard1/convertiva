@@ -793,3 +793,21 @@ $$;
 revoke all on table public.public_request_rate_limits from public, anon, authenticated;
 revoke all on function public.check_public_request_rate_limit(text, int, int) from public, anon, authenticated;
 grant execute on function public.check_public_request_rate_limit(text, int, int) to service_role;
+
+-- Publish output metadata and finish only the current attempt in one transaction.
+create or replace function public.finish_conversion_attempt(p_job text, p_attempt int, p_files jsonb)
+returns boolean language plpgsql set search_path = public as $$
+begin
+  update conversion_platform_jobs set status='finished', updated_at=now(),
+    error=null, worker_lease_expires_at=null
+  where id=p_job and status='processing' and attempt_count=p_attempt and expires_at>now()
+    and (worker_lease_expires_at is null or worker_lease_expires_at>now());
+  if not found then return false; end if;
+  insert into conversion_platform_files(id,job_id,role,file_name,mime_type,size_bytes,storage_path)
+  select (f->>'id')::uuid,p_job,'output',f->>'fileName',f->>'mimeType',(f->>'size')::int,f->>'storagePath'
+  from jsonb_array_elements(p_files) f;
+  return true;
+end;
+$$;
+revoke all on function public.finish_conversion_attempt(text,int,jsonb) from public, anon, authenticated;
+grant execute on function public.finish_conversion_attempt(text,int,jsonb) to service_role;

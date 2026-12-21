@@ -45,6 +45,7 @@ type claimResponse struct {
 }
 
 type workerJob struct {
+	Attempt    int               `json:"attempt"`
 	ID         string            `json:"id"`
 	Status     string            `json:"status"`
 	Task       workerTask        `json:"task"`
@@ -171,7 +172,7 @@ func processNextJob(ctx context.Context, config workerConfig, logger *log.Logger
 	cancelJob()
 
 	if err != nil {
-		if failErr := client.failJob(ctx, job.ID, err.Error()); failErr != nil {
+		if failErr := client.failJob(ctx, job.ID, job.Attempt, err.Error()); failErr != nil {
 			return fmt.Errorf("%w; failed to mark job failed: %v", err, failErr)
 		}
 
@@ -204,7 +205,7 @@ func processMediaJob(ctx context.Context, client workerClient, job *workerJob) e
 		return err
 	}
 
-	return client.completeJob(ctx, job.ID, output)
+	return client.completeJob(ctx, job.ID, job.Attempt, output)
 }
 
 func newWorkerClient(config workerConfig) workerClient {
@@ -290,7 +291,7 @@ func (client workerClient) downloadInput(ctx context.Context, file workerInputFi
 	}, nil
 }
 
-func (client workerClient) completeJob(ctx context.Context, jobID string, output convertedOutput) error {
+func (client workerClient) completeJob(ctx context.Context, jobID string, attempt int, output convertedOutput) error {
 	if int64(len(output.content)) > client.maxBytes {
 		return fmt.Errorf("output exceeds the worker transfer limit")
 	}
@@ -322,12 +323,13 @@ func (client workerClient) completeJob(ctx context.Context, jobID string, output
 
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	client.authorize(request)
+	request.Header.Set("X-Job-Attempt", strconv.Itoa(attempt))
 
 	var response map[string]any
 	return client.doJSON(request, &response)
 }
 
-func (client workerClient) failJob(ctx context.Context, jobID string, message string) error {
+func (client workerClient) failJob(ctx context.Context, jobID string, attempt int, message string) error {
 	payload, err := json.Marshal(map[string]string{
 		"error": message,
 	})
@@ -347,6 +349,7 @@ func (client workerClient) failJob(ctx context.Context, jobID string, message st
 
 	request.Header.Set("Content-Type", "application/json")
 	client.authorize(request)
+	request.Header.Set("X-Job-Attempt", strconv.Itoa(attempt))
 
 	var response map[string]any
 	return client.doJSON(request, &response)
