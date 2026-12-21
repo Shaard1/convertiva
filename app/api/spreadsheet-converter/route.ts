@@ -46,9 +46,10 @@ function buildOutputFileName(fileName: string, outputFormat: SpreadsheetFormat) 
 function buildWorkbookOutput(
   workbook: XLSX.WorkBook,
   outputFormat: SpreadsheetFormat,
+  sheet: number,
 ) {
   if (outputFormat === "csv" || outputFormat === "tsv") {
-    const firstSheetName = workbook.SheetNames[0];
+    const firstSheetName = workbook.SheetNames[sheet - 1];
     if (!firstSheetName) {
       throw new Error("NO_SHEETS");
     }
@@ -108,7 +109,11 @@ export async function POST(request: Request) {
       return buildToolErrorResponse("The spreadsheet does not contain any sheets.");
     }
 
-    const outputBuffer = buildWorkbookOutput(workbook, outputFormatValue);
+    const sheet = Number(formData.get("sheet") ?? 1);
+    if (["csv", "tsv"].includes(outputFormatValue) && (!Number.isInteger(sheet) || sheet < 1 || sheet > workbook.SheetNames.length)) {
+      return buildToolErrorResponse("Choose a sheet between 1 and " + workbook.SheetNames.length + ".");
+    }
+    const outputBuffer = buildWorkbookOutput(workbook, outputFormatValue, sheet);
     const outputFileName = buildOutputFileName(file.name, outputFormatValue);
 
     return new Response(new Uint8Array(outputBuffer), {

@@ -57,6 +57,7 @@ export function WorkingToolPage({ toolId }: WorkingToolPageProps) {
   } = useAppShellState();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [websiteUrl, setWebsiteUrl] = useState("");
+  const [sheet, setSheet] = useState(1);
   const [outputFormat, setOutputFormat] = useState(
     config.outputFormats?.[0]?.value ?? "",
   );
@@ -168,6 +169,7 @@ export function WorkingToolPage({ toolId }: WorkingToolPageProps) {
       formData.append("outputFormat", outputFormat);
     }
 
+    if (toolId === "spreadsheet-converter") formData.set("sheet", String(sheet));
     const response = await fetch(config.apiRoute, {
       method: "POST",
       body: formData,
@@ -339,6 +341,11 @@ export function WorkingToolPage({ toolId }: WorkingToolPageProps) {
                   {config.maxFiles ? <p className="mb-4 text-xs text-[var(--muted-foreground)]">Up to {config.maxFiles} files per batch</p> : null}
                   <div className="grid gap-3 md:grid-cols-2 md:items-start">
                     <div className="space-y-2">
+                      {toolId === "spreadsheet-converter" && ["csv","tsv"].includes(outputFormat) && (
+                        <label>Export only sheet number
+                          <input className="ml-2 w-20 rounded border p-2" type="number" min="1" value={sheet} onChange={event => setSheet(Number(event.target.value))} />
+                        </label>
+                      )}
                       {config.outputFormats?.length ? (
                         <FormatPicker
                           value={outputFormat}

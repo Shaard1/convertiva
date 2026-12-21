@@ -47,6 +47,7 @@ type NavbarProps = {
 };
 
 const navLinks = [
+  { label: "Batch", href: "/batch" },
   { label: "Formats", href: "/formats" },
   { label: "How it works", href: "/how-it-works" },
 ] as const;
