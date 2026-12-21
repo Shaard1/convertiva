@@ -1,5 +1,7 @@
 "use client";
 
+import { runBrowserJob } from "@/lib/run-browser-job";
+
 import { FormatPicker } from "@/components/FormatPicker";
 import styles from "@/components/ConverterLayout.module.css";
 import { ConversionAvailability } from "@/components/ConversionAvailability";
@@ -175,18 +177,20 @@ export function DocumentConverter() {
     formData.append("outputFormat", outputFormat);
     formData.append("options", JSON.stringify(options));
 
-    const response = await fetch("/api/convert-document", {
-      method: "POST",
-      body: formData,
-    });
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-
-    if (!response.ok) {
+    let blob: Blob;
+    try {
+      blob = await runBrowserJob("document", formData, setMessage);
+    } catch (error) {
       setStatus("failed");
-      setMessage(payload?.error ?? "Document conversion failed. Please try again.");
+      setMessage(error instanceof Error ? error.message : "Conversion failed.");
       return;
     }
-
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = selectedDocument.file.name.replace(/\.[^.]+$/, "") + "." + outputFormat.toLowerCase();
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 60000);
     setStatus("success");
     setMessage("Your document is ready.");
   }

@@ -1105,7 +1105,7 @@ export async function createConversionJob(
   let usageReservation: ApiUsageReservation | null = null;
 
   try {
-    usageReservation = await reserveApiConversionUsage(identity, files.length);
+    if (identity.type !== "browser") usageReservation = await reserveApiConversionUsage(identity, files.length);
     await uploadInputs(job);
     await persistInputFiles(job);
     job.status = "queued";

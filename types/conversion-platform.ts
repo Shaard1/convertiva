@@ -40,7 +40,7 @@ export type ConversionJobRequest = {
 export type ConversionProcessingMode = "inline" | "queued";
 
 export type ConversionApiIdentity = {
-  type: "api_key" | "development";
+  type: "api_key" | "development" | "browser";
   userId: string | null;
   apiKeyId: string | null;
   dailyConversionLimit: number;

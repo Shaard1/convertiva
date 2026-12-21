@@ -1,6 +1,8 @@
 
 "use client";
 
+import { runBrowserJob } from "@/lib/run-browser-job";
+
 import { FormatPicker } from "@/components/FormatPicker";
 import styles from "@/components/ConverterLayout.module.css";
 import { ConversionAvailability } from "@/components/ConversionAvailability";
@@ -245,24 +247,16 @@ export function AudioConverter() {
     formData.append("outputFormat", outputFormat);
     formData.append("options", JSON.stringify(options));
 
-    const response = await fetch("/api/convert-audio", {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+    let blob: Blob;
+    try {
+      blob = await runBrowserJob("audio", formData, setMessage);
+    } catch (error) {
       setStatus("failed");
-      setMessage(payload?.error ?? "Audio conversion failed. Please try again.");
+      setMessage(error instanceof Error ? error.message : "Conversion failed.");
       return;
     }
-
-    const blob = await response.blob();
-    const fileName = decodeURIComponent(
-      response.headers.get("x-converted-file-name") ?? buildOutputFileName(selectedAudio.file.name, outputFormat),
-    );
     const downloadUrl = URL.createObjectURL(blob);
-
+    const fileName = buildOutputFileName(selectedAudio.file.name, outputFormat);
     setStatus("success");
     setMessage("Your audio is ready.");
     setResult({ fileName, outputFormat, size: blob.size, downloadUrl });

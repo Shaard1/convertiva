@@ -1,17 +1,7 @@
-import {
-  buildToolErrorResponse,
-  handleToolRequest,
-} from "@/lib/tools/routeUtils";
+import { handleToolRequest } from "@/lib/tools/routeUtils";
+import { submitBrowserJob } from "@/lib/browser-jobs";
 
 export async function POST(request: Request) {
-  return handleToolRequest(
-    request,
-    "convert_document",
-    "Document conversion is temporarily unavailable.",
-    async () =>
-      buildToolErrorResponse(
-        "Document conversion is unavailable until the LibreOffice worker is installed.",
-        501,
-      ),
-  );
+  return handleToolRequest(request, "convert_document", "Could not queue document.",
+    () => submitBrowserJob(request, "document"));
 }

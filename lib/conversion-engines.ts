@@ -54,7 +54,7 @@ const workerEngines = [
   {
     name: "libreoffice",
     mode: "worker",
-    implemented: false,
+    implemented: true,
     tools: ["document"],
     supportedOperations: ["convert"],
   },
