@@ -20,6 +20,9 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
       {
         auth: {
+          // Let the SDK exchange the callback code once and persist the session.
+          flowType: typeof window !== "undefined" && window.location.hash.includes("access_token=")
+            ? "implicit" : "pkce",
           persistSession: true,
           autoRefreshToken: true,
         },

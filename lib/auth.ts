@@ -157,7 +157,9 @@ export async function signInWithOAuth(
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${getSiteUrl()}/auth/callback`,
+        redirectTo: getSiteUrl() + "/auth/callback" +
+            (window.location.pathname === "/admin" ? "?next=admin" : ""),
+          queryParams: { prompt: "select_account" },
       },
     });
 
