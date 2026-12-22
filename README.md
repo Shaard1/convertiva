@@ -212,9 +212,13 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-After updating an existing installation, run `supabase/setup.sql` again. The
-script is idempotent and installs the atomic quota functions, private guest
-usage policies, and leased job-claim functions required by the hardened API.
+Use [setup.sql](supabase/setup.sql) for a new Supabase project. For an existing
+Phase 10 installation, apply the [quota and worker migration](supabase/migrations/20261222000100_quota_and_worker_attempts.sql)
+before deploying the new API. The migration assumes the Phase 10 tables and
+the default primary key name on `conversion_api_daily_usage`. It replaces
+three functions in one transaction. The worker failure endpoint now calls
+`fail_worker_attempt`. Upgrade consumers together as described in
+[local worker setup](docs/local-workers.md).
 
 ## Environment variables
 
@@ -352,6 +356,12 @@ tests/
 ```
 
 ## Validation
+
+Run `node --test tests/database.test.mjs` for an isolated PostgreSQL check
+with PGlite. The suite loads the schema into memory, checks upgrade replay,
+and runs quota, access policy and worker transitions. It supplies minimal
+Auth and Storage tables and functions. Use a separate Supabase test project
+to verify real tokens, file storage and simultaneous worker claims.
 
 Current project checks:
 

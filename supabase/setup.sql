@@ -550,7 +550,7 @@ begin
     conversions_reserved
   )
   values (p_api_key_id, v_usage_date, 0)
-  on conflict (api_key_id, usage_date) do nothing;
+  on conflict on constraint conversion_api_daily_usage_pkey do nothing;
 
   select daily_usage.conversions_reserved
   into v_reserved
@@ -798,6 +798,8 @@ grant execute on function public.check_public_request_rate_limit(text, int, int)
 create or replace function public.finish_conversion_attempt(p_job text, p_attempt int, p_files jsonb)
 returns boolean language plpgsql set search_path = public as $$
 begin
+  if jsonb_typeof(p_files) is distinct from 'array' then return false; end if;
+  if jsonb_array_length(p_files) = 0 then return false; end if;
   update conversion_platform_jobs set status='finished', updated_at=now(),
     error=null, worker_lease_expires_at=null
   where id=p_job and status='processing' and attempt_count=p_attempt and expires_at>now()
@@ -811,6 +813,20 @@ end;
 $$;
 revoke all on function public.finish_conversion_attempt(text,int,jsonb) from public, anon, authenticated;
 grant execute on function public.finish_conversion_attempt(text,int,jsonb) to service_role;
+
+create or replace function public.fail_worker_attempt(p_job text, p_attempt int)
+returns boolean language plpgsql set search_path = public as $$
+begin
+  update conversion_platform_jobs
+  set status='failed', updated_at=now(), worker_lease_expires_at=null,
+      error='Conversion failed in the processing worker.'
+  where id=p_job and status='processing' and attempt_count=p_attempt
+    and worker_lease_expires_at>now() and expires_at>now();
+  return found;
+end;
+$$;
+revoke all on function public.fail_worker_attempt(text,int) from public, anon, authenticated;
+grant execute on function public.fail_worker_attempt(text,int) to service_role;
 
 create table if not exists public.test_billing (
   user_id uuid primary key references auth.users(id) on delete cascade,

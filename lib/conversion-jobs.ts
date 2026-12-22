@@ -1483,8 +1483,17 @@ export async function failWorkerConversionJob(
   }
 
   try {
-    if (job.status !== "processing" || job.attempt !== attempt) throw new ConversionJobError("Inactive worker attempt.", 409);
-
+    if (job.status !== "processing" || job.attempt !== attempt) {
+      throw new ConversionJobError("Inactive worker attempt.", 409);
+    }
+    const supabase = getSupabaseAdminClient();
+    if (supabase) {
+      const { data, error } = await supabase.rpc("fail_worker_attempt", {
+        p_job: job.id, p_attempt: attempt,
+      });
+      if (error) throw new ConversionJobError("Could not update the conversion job.", 503);
+      if (!data) throw new ConversionJobError("Inactive worker attempt.", 409);
+    }
 
     job.status = "failed";
     job.error = "Conversion failed in the processing worker.";
@@ -1500,8 +1509,6 @@ export async function failWorkerConversionJob(
         internal_error: message.slice(0, 500) || "Unknown worker error",
       }),
     );
-
-    await persistJobStatus(job);
 
     return toPublicJob(job);
   } finally {
