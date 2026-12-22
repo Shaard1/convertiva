@@ -28,9 +28,9 @@ async function downloadAll(items:Item[]) {
   const {default:JSZip} = await import("jszip");
   const zip = new JSZip();
   for (const [index,item] of items.entries()) {
-    if (!item.url) continue;
+    if (!item.blob) continue;
     const name = item.file.name.replace(/\.[^.]+$/, "").replace(/[\\/]/g,"_");
-    zip.file((index+1)+"-"+name+"."+item.format,await (await fetch(item.url)).blob());
+    zip.file((index+1)+"-"+name+"."+item.format,item.blob);
   }
   const link = document.createElement("a");
   link.href = URL.createObjectURL(await zip.generateAsync({type:"blob"}));
@@ -92,7 +92,7 @@ export default function BatchPage() {
           const blob = await convert(row, signal, report);
           signal.throwIfAborted();
           const url = URL.createObjectURL(blob);
-          patch(row.id, { status: "Finished", url });
+          patch(row.id, { status: "Finished", url, blob });
         } catch (error) {
           report(signal.aborted ? "Cancelled" : error instanceof Error ? error.message : "Conversion failed.");
         }

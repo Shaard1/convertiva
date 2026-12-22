@@ -1,6 +1,6 @@
 // Tab-local memory only. Never persist file contents or worker tickets in browser storage.
 export type BatchItem = {
-  id:string; file:File; format:string; status:string; url?:string;
+  id:string; file:File; format:string; status:string; url?:string; blob?:Blob;
   formats:readonly string[]; tool:string;
 };
 type Snapshot = { items:BatchItem[]; busy:boolean };
