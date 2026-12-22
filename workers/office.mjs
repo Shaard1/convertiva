@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
@@ -34,11 +34,13 @@ async function convert(job) {
       throw Error("Unsupported format");
     const source = join(dir, "source" + ext);
     await writeFile(source, new Uint8Array(await (await call(input.downloadUrl)).arrayBuffer()));
+    const destination = join(dir, "output");
+    await mkdir(destination);
     await promisify(execFile)(process.env.SOFFICE_PATH || "soffice", [
       "-env:UserInstallation=" + pathToFileURL(join(dir, "profile")).href,
-      "--headless", "--norestore", "--convert-to", format, "--outdir", dir, source,
+      "--headless", "--norestore", "--convert-to", format, "--outdir", destination, source,
     ], { timeout: 120000, windowsHide: true });
-    const target = join(dir, "source." + format);
+    const target = join(destination, "source." + format);
     const size = (await stat(target)).size;
     if (!size || size > 100 * 1024 * 1024) throw Error("Invalid output size");
     const form = new FormData();

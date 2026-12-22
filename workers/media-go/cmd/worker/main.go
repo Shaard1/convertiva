@@ -401,10 +401,10 @@ func convertWithFFmpeg(
 	}
 	defer os.RemoveAll(tempDir)
 
-	inputPath := filepath.Join(tempDir, input.fileName)
+	inputPath := filepath.Join(tempDir, "source"+filepath.Ext(input.fileName))
 	outputFormat := strings.ToLower(strings.TrimSpace(job.Task.OutputFormat))
 	outputName := outputFileName(input.fileName, outputFormat)
-	outputPath := filepath.Join(tempDir, outputName)
+	outputPath := filepath.Join(tempDir, "result."+outputFormat)
 
 	if err := os.WriteFile(inputPath, input.content, 0600); err != nil {
 		return convertedOutput{}, err
