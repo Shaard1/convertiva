@@ -37,6 +37,7 @@ export async function submitBrowserJob(request: Request, tool: "audio" | "video"
   } } }));
   const policy = CONVERSION_POLICIES[user ? "authenticated" : "guest"];
   const dailyLimit = user ? await accountLimit(db, user.id) : policy.dailyLimit;
+  if (!dailyLimit) return buildToolErrorResponse("Account conversions are paused.", 403);
   const kind = user ? "authenticated" : "guest";
   const args = { p_amount: 1, p_day: getUsageDate(),
     ...(user ? { p_user_id: user.id } : { p_guest_key: getGuestUsageKey(request) }) };

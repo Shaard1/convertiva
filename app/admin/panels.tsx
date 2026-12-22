@@ -81,7 +81,7 @@ export function Workers({ stats }: { stats: Snapshot }) {
 }
 
 export function JobList({ stats, compact, busy, retry, expand }: {
-  stats: Snapshot; compact: boolean; busy: boolean; retry: (id: string) => void; expand: () => void;
+  stats: Snapshot; compact: boolean; busy: boolean; retry: (id: string, action?: string) => void; expand: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
@@ -114,7 +114,11 @@ export function JobList({ stats, compact, busy, retry, expand }: {
           <td data-label="Attempts">{job.attempt_count}</td>
           <td data-label="Lease ends">{job.worker_lease_expires_at ? new Date(job.worker_lease_expires_at).toLocaleTimeString() : "—"}</td>
           <td data-label="Action">{job.retryable ?
-            <button className={styles.link} disabled={busy} onClick={() => retry(job.id)}>Retry</button> : "—"}</td>
+            <button className={styles.link} disabled={busy} onClick={() => retry(job.id)}>Retry</button> :
+            ["processing","queued"].includes(job.status) && Date.parse(job.expires_at) > Date.parse(stats.now) ?
+              <button disabled={busy} className={styles.link} onClick={() => {
+                if (confirm("Cancel this job? A running worker may finish processing, but the result will not be published.")) retry(job.id,"cancel");
+              }}>Cancel</button> : "—"}</td>
         </tr>)}</tbody>
       </table>}
     {!compact && visible.length < jobs.length && <button className={styles.link} onClick={() => setLimit(limit + 15)}>Show more</button>}

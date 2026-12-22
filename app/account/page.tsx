@@ -48,6 +48,7 @@ export default function Account() {
   return <SitePageShell><section className="mx-auto max-w-3xl space-y-7 px-6 py-16">
     <h1 className="text-4xl font-semibold">Account</h1>
     {!user ? <p>Sign in from the navigation bar to manage your account.</p> : <>
+      {usage?.limit === 0 && <p role="alert">Account conversions and API access are paused. Contact support for help.</p>}
       <p>{user.email} · {usage?.remaining} conversions remaining today</p>
       <form className="flex flex-wrap gap-3" onSubmit={async e => {
         e.preventDefault();

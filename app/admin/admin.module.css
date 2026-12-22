@@ -33,7 +33,12 @@
 .bars svg { margin-top:6px; }
 .axis { font-size:12px; margin-top:8px; }
 .tool { display:grid; grid-template-columns:1fr 1.6fr 2rem; align-items:center; gap:8px; margin-top:10px; text-transform:capitalize; }
-.tool progress { width:100%; accent-color:var(--primary); height:12px; }
+.tool progress { width:100%; appearance:none; border:none; border-radius:8px; overflow:hidden; accent-color:var(--primary); height:9px; }
+.tool progress::-webkit-progress-bar { background:var(--background-secondary); }
+.tool progress::-webkit-progress-value { background:var(--primary); border-radius:8px; }
+.record { padding:20px 0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+.record summary { cursor:pointer; margin:12px 0; color:var(--muted-foreground); }
+.sidebar { overflow-y:auto; }
 .tool strong { text-align:right; color:var(--foreground); }
 .row { padding:22px 0; border-bottom:1px solid var(--border); }
 .filters { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0; }
@@ -62,7 +67,7 @@
   .shell { display:block; }
   .sidebar { position:static; height:auto; display:grid; grid-template-columns:1fr auto; gap:16px; padding:16px; }
   .sidebar p { display:none; }
-  .sidebar nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(4,1fr); }
+  .sidebar nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,1fr); }
   .sidebar button { justify-content:center; padding:12px 0; }
   .back { grid-column:2; grid-row:1; padding:10px 4px; }
   .brand { padding:0; }

@@ -142,3 +142,35 @@ test("image and media claims stay separate and cancelled jobs cannot publish", a
   await db.exec("update conversion_platform_jobs set status='failed',error='Cancelled' where id='image'");
   assert.equal(await finish("image",1,[output]),false);
 });
+
+test("admin actions require the server role and log only committed transitions", async () => {
+  const migration = await readFile("supabase/migrations/20261222000300_admin_actions.sql", "utf8");
+  await db.exec(migration);
+  await db.exec(migration);
+  for (const role of ["anon", "authenticated", "service_role"]) {
+    const permissions = await one(`select
+      has_function_privilege($1::name,'manage_conversion_resource(uuid,text,text)','EXECUTE') as execute,
+      has_table_privilege($1::name,'conversion_admin_events','SELECT') as read,
+      has_table_privilege($1::name,'conversion_admin_events','UPDATE') as edit`, [role]);
+    assert.deepEqual(permissions, {execute:role==="service_role", read:role==="service_role", edit:false});
+  }
+  const manage = async (action,target) => (await one(
+    "select manage_conversion_resource($1,$2,$3) as changed",[alice,action,target])).changed;
+  assert.equal(await manage("hold",alice),false);
+  assert.equal(await manage("hold",bob),true);
+  assert.equal(await manage("hold",bob),false);
+  assert.equal(await manage("resume",bob),true);
+  const key = await one("insert into conversion_api_keys(name,key_hash,key_prefix,user_id) values('admin','admin','admin',$1) returning id",[bob]);
+  assert.equal(await manage("revoke",key.id),true);
+  assert.equal(await manage("revoke",key.id),false);
+  assert.equal((await one("select is_active from conversion_api_keys where id=$1",[key.id])).is_active,false);
+  await enqueue("managed","ffmpeg","audio");
+  assert.equal(await manage("retry","managed"),false);
+  assert.equal(await manage("cancel","managed"),true);
+  assert.equal(await manage("retry","managed"),false);
+  await db.exec("update conversion_platform_jobs set error='Failed' where id='managed'");
+  assert.equal(await manage("retry","managed"),true);
+  assert.equal((await one("select count(*)::int n from conversion_admin_events where actor_id=$1",[alice])).n,5);
+  await assert.rejects(db.query("select manage_conversion_resource(null,'cancel','managed')"),{code:"23502"});
+  assert.equal((await one("select status from conversion_platform_jobs where id='managed'")).status,"queued");
+});

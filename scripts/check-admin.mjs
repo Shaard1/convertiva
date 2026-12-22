@@ -27,6 +27,9 @@ try {
     const errors = [];
     let allowed = false;
     let retries = 0;
+    const actions = [];
+    const account = { id:"test-user", email:"sample@example.invalid", held:false, used:3,
+      created_at:fixture.now, keys:[{id:"key",name:"Test key",key_prefix:"sample"}] };
     page.on("pageerror", err => errors.push(err.message));
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -34,7 +37,18 @@ try {
       if (url.pathname === "/api/admin") {
         if (url.searchParams.has("access")) return route.fulfill({json:{data:{isAdmin:allowed}}});
         if (!allowed) return route.fulfill({status:403,json:{error:"Administrator access required."}});
-        if (route.request().method() === "POST") retries++;
+        if (url.searchParams.get("section") === "accounts") return route.fulfill({json:{data:{accounts:[account],more:false}}});
+        if (url.searchParams.get("section") === "audit") return route.fulfill({json:{data:{events:actions.map((action,i) => ({
+          id:String(i),action,actor_id:"admin",target:"test-user",created_at:fixture.now,
+        })),more:false}}});
+        if (route.request().method() === "POST") {
+          const action = url.searchParams.get("action");
+          actions.push(action);
+          if (action === "retry") retries++;
+          if (action === "hold") account.held = true;
+          if (action === "resume") account.held = false;
+          if (action === "revoke") account.keys = [];
+        }
         return route.fulfill({json:{data:fixture}});
       }
       if (url.pathname.startsWith("/api/")) return route.fulfill({json:{}});
@@ -65,6 +79,21 @@ try {
     await page.getByRole("button",{name:"Retry"}).click();
     await page.getByText("Job returned to the queue.").waitFor();
     assert.equal(retries,1);
+    await fits();
+    page.on("dialog",dialog => dialog.accept());
+    await page.getByLabel("Filter by status").selectOption("queued");
+    await page.getByRole("button",{name:"Cancel",exact:true}).click();
+    await page.getByText("Job cancelled.").waitFor();
+    await page.getByRole("button",{name:"Accounts",exact:true}).click();
+    await page.getByRole("button",{name:"Pause access"}).click();
+    await page.getByRole("button",{name:"Resume access"}).click();
+    await page.getByText(/Account details/).click();
+    await page.getByRole("button",{name:"Revoke key"}).click();
+    await page.getByText(/0 enabled API keys/).waitFor();
+    await fits();
+    await page.getByRole("button",{name:"Audit log"}).click();
+    await page.getByText("revoke",{exact:true}).waitFor();
+    assert.deepEqual(actions,["retry","cancel","hold","resume","revoke"]);
     await fits();
     await page.getByRole("button",{name:"Workers", exact:true}).click();
     await page.getByText("Worker leases").waitFor();

@@ -3,16 +3,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChartNoAxesCombined, Clock3, Database, Layers, LockKeyhole, RefreshCw, Server, Users } from "lucide-react";
+import { ArrowLeft, ChartNoAxesCombined, Clock3, History, Database, Layers, LockKeyhole, RefreshCw, Server, Users } from "lucide-react";
 import { SitePageShell } from "@/components/SitePageShell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { accountRequest } from "@/lib/account-request";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { JobList, Activity, Workers, type Snapshot } from "./panels";
+import { Management } from "./management";
 import styles from "./admin.module.css";
 
 const views = [
   ["Overview", ChartNoAxesCombined], ["Jobs", Layers], ["Workers", Server], ["Retention", Database],
+  ["Accounts", Users], ["Audit log", History],
 ] as const;
 type View = typeof views[number][0];
 
@@ -49,7 +51,7 @@ function Dashboard() {
   const [busy, setBusy] = useState(true);
   const lock = useRef(false);
 
-  async function refresh(id?: string) {
+  async function refresh(id?: string, action = "retry") {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -57,9 +59,9 @@ function Dashboard() {
     try {
       if (id) {
         try {
-          await accountRequest("/api/admin?id=" + encodeURIComponent(id), "POST");
-          notice = "Job returned to the queue.";
-        } catch { notice = "Could not retry this job. Check its current status."; }
+          await accountRequest("/api/admin?action=" + action + "&id=" + encodeURIComponent(id), "POST");
+          notice = action === "retry" ? "Job returned to the queue." : "Job cancelled.";
+        } catch { notice = "Could not update this job. Check its current status."; }
       }
       setStats(await accountRequest<Snapshot>("/api/admin"));
       setMessage(notice);
@@ -108,6 +110,8 @@ function Dashboard() {
       </>}
       {(view === "Overview" || view === "Jobs") &&
         <JobList key={view} stats={stats} compact={view === "Overview"} busy={busy} retry={refresh} expand={() => setView("Jobs")} />}
+      {(view === "Accounts" || view === "Audit log") &&
+        <Management key={view} audit={view === "Audit log"} refresh={stats.now} />}
       {view === "Workers" && <Workers stats={stats} />}
       {view === "Retention" && <section className={styles.panel}>
         <h2>Expired records awaiting cleanup</h2>

@@ -508,6 +508,7 @@ async function releaseUsage(identity: RequestIdentity, count: number) {
 }
 
 function enforceDailyLimit(identity: RequestIdentity, requestedConversions: number) {
+  if (!identity.limit) throw new RequestValidationError("Account conversions are paused.", 403);
   const remaining = Math.max(identity.limit - identity.conversionsUsed, 0);
 
   if (remaining <= 0) {

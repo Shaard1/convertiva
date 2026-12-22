@@ -2,10 +2,13 @@ import { authenticateSupabaseUser } from "@/lib/api-keys";
 import { createApiSuccessResponse, handleApiRequest, PublicApiError } from "@/lib/api/http";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
 
+function isAdministrator(id: string) {
+  return process.env.CONVERSION_ADMIN_IDS?.split(",").some(value => value.trim() === id) ?? false;
+}
+
 async function access(request: Request) {
   const user = await authenticateSupabaseUser(request);
-  const allowed = process.env.CONVERSION_ADMIN_IDS?.split(",").map(id => id.trim());
-  return { user, isAdmin: allowed?.includes(user.id) ?? false };
+  return { user, isAdmin: isAdministrator(user.id) };
 }
 
 async function admin(request: Request) {
@@ -21,6 +24,40 @@ export function GET(request: Request) {
       return createApiSuccessResponse(context, { isAdmin });
     }
     const { db } = await admin(request);
+    const params = new URL(request.url).searchParams;
+    const page = Number(params.get("page") ?? 1);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new PublicApiError("INVALID_PAGE", "Invalid page.");
+    const size = 20;
+    if (params.get("section") === "audit") {
+      const { data, count, error } = await db.from("conversion_admin_events")
+        .select("id,actor_id,target,action,created_at", { count: "exact" })
+        .order("created_at", { ascending: false }).range((page-1)*size, page*size-1);
+      if (error) throw error;
+      return createApiSuccessResponse(context, { events: data, more: (count ?? 0) > page*size });
+    }
+    if (params.get("section") === "accounts") {
+      const { data, error } = await db.auth.admin.listUsers({page, perPage:size});
+      if (error) throw error;
+      const ids = data.users.map(user => user.id);
+      if (!ids.length) return createApiSuccessResponse(context, { accounts: [], more:false });
+      const [usage, plans, holds, keys] = await Promise.all([
+        db.from("conversion_usage").select("user_id,conversions_used").in("user_id",ids).eq("date",new Date().toISOString().slice(0,10)),
+        db.from("test_billing").select("user_id,active").in("user_id",ids),
+        db.from("conversion_account_holds").select("user_id").in("user_id",ids),
+        db.from("conversion_api_keys").select("id,user_id,name,key_prefix").in("user_id",ids).eq("is_active",true),
+      ]);
+      if (usage.error || plans.error || holds.error || keys.error) throw Error("Cannot load account details.");
+      return createApiSuccessResponse(context, {
+        more: data.total > page*size,
+        accounts: data.users.map(({id,email,created_at}) => ({
+          id, email, created_at, protected: isAdministrator(id),
+          held: holds.data.some(row => row.user_id === id),
+          used: usage.data.find(row => row.user_id === id)?.conversions_used ?? 0,
+          testPlan: plans.data.some(row => row.user_id === id && row.active),
+          keys: keys.data.filter(row => row.user_id === id),
+        })),
+      });
+    }
     const now = new Date().toISOString();
     const count = (status: string) => db.from("conversion_platform_jobs")
       .select("id", { count: "exact", head: true }).eq("status", status).gt("expires_at", now);
@@ -46,17 +83,23 @@ export function GET(request: Request) {
 }
 
 export function POST(request: Request) {
-  return handleApiRequest(request, "admin_retry", "Could not retry job.", async context => {
+  return handleApiRequest(request, "admin_action", "Could not perform this action.", async context => {
     const { db, user } = await admin(request);
-    const id = new URL(request.url).searchParams.get("id");
-    if (!id || !/^job_[a-f0-9-]{36}$/.test(id)) throw new PublicApiError("INVALID_JOB", "Invalid job.");
-    const { data, error } = await db.from("conversion_platform_jobs")
-      .update({ status: "queued", error: null, worker_lease_expires_at: null, updated_at: new Date().toISOString() })
-      .eq("id", id).eq("status", "failed").or("error.is.null,error.neq.Cancelled")
-      .lt("attempt_count", 3).gt("expires_at", new Date().toISOString()).select("id").maybeSingle();
+    const params = new URL(request.url).searchParams;
+    const target = params.get("id") ?? "";
+    const action = params.get("action") ?? "retry";
+    const job = action === "cancel" || action === "retry";
+    const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+    if (job ? !target.startsWith("job_") || !uuid.test(target.slice(4))
+      : !["hold","resume","revoke"].includes(action) || !uuid.test(target))
+      throw new PublicApiError("INVALID_TARGET", "Invalid management action.");
+    if (action === "hold" && isAdministrator(target))
+      throw new PublicApiError("PROTECTED", "Administrator accounts cannot be put on hold.", 403);
+    const { data, error } = await db.rpc("manage_conversion_resource", {
+      p_actor: user.id, p_target: target, p_action: action,
+    });
     if (error) throw error;
-    if (!data) throw new PublicApiError("INACTIVE", "Job cannot be retried.", 409);
-    console.info(JSON.stringify({ event: "admin_retry", actor: user.id, job: id }));
-    return createApiSuccessResponse(context, data);
+    if (!data) throw new PublicApiError("INACTIVE", "The target is no longer eligible. Refresh and try again.", 409);
+    return createApiSuccessResponse(context, { id: target, action });
   });
 }

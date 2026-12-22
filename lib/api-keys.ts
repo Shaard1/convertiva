@@ -1,3 +1,4 @@
+import { isAccountHeld } from "@/lib/plan-limit";
 import { createHash, randomBytes } from "node:crypto";
 import {
   getDefaultApiDailyConversionLimit,
@@ -134,6 +135,10 @@ export async function authenticateConversionApiRequest(
     throw new ApiAuthError("API key has expired.");
   }
 
+  if (apiKey.user_id && await isAccountHeld(supabase, apiKey.user_id)) {
+    throw new ApiAuthError("API access paused.", 403);
+  }
+
   const lastUsedAt = apiKey.last_used_at
     ? new Date(apiKey.last_used_at).getTime()
     : 0;
@@ -199,6 +204,7 @@ export async function createConversionApiKey(request: Request) {
     throw new ApiAuthError("API key management is not configured.", 503);
   }
 
+  if (await isAccountHeld(supabase, user.id)) throw new ApiAuthError("API access paused.", 403);
   const payload = await readApiJson(request);
 
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
