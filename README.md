@@ -357,6 +357,25 @@ tests/
 
 ## Validation
 
+### Admin dashboard
+
+Set `CONVERSION_ADMIN_IDS` on the server to a comma-separated list of verified
+Supabase Auth user UUIDs. Restart Next.js after changing the list. A signed-in
+administrator sees **Admin** in the navigation. The server checks the user's
+access token and membership on every dashboard request. An empty list denies
+access to all accounts.
+
+Open `/admin` to review the job queue, lease activity and retention backlog.
+Queue totals cover unexpired jobs. Charts and worker summaries use up to 100
+recent retained jobs. Lease activity cannot confirm worker connectivity.
+
+With a local server on port 3020, run
+`node --env-file=.env.local scripts/check-admin.mjs` to test the dashboard
+with simulated sessions and data in headless Edge. Override `ADMIN_TEST_URL`
+for another loopback port. Screenshots go to `test-results/admin`.
+
+### Database and project checks
+
 Run `node --test tests/database.test.mjs` for an isolated PostgreSQL check
 with PGlite. The suite loads the schema into memory, checks upgrade replay,
 and runs quota, access policy and worker transitions. It supplies minimal

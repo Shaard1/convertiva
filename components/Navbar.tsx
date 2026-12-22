@@ -46,7 +46,7 @@ type NavbarProps = {
   onLogout: () => Promise<void>;
 };
 
-const navLinks = [
+const standardLinks = [
   { label: "Account", href: "/account" },
   { label: "Batch", href: "/batch" },
   { label: "Formats", href: "/formats" },
@@ -62,6 +62,21 @@ const signupButtonClass =
   "inline-flex items-center justify-center rounded-full border border-[var(--primary)]/35 bg-[var(--card)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-dark)] transition hover:border-[var(--primary)] dark:text-[var(--foreground)]";
 
 export function Navbar({ user, usage, onOpenAuth, onLogout }: NavbarProps) {
+  const [adminId, setAdminId] = useState<string>();
+  const userId = user?.id;
+  useEffect(() => {
+    let current = true;
+    setAdminId(undefined);
+    if (userId) {
+      void import("@/lib/account-request")
+        .then(({ accountRequest }) => accountRequest<{ isAdmin: boolean }>("/api/admin?access"))
+        .then(({ isAdmin }) => { if (current && isAdmin) setAdminId(userId); })
+        .catch(() => { if (current) setAdminId(undefined); });
+    }
+    return () => { current = false; };
+  }, [userId]);
+  const navLinks = userId && adminId === userId
+    ? [...standardLinks, { label: "Admin", href: "/admin" } as const] : standardLinks;
   const pathname = usePathname();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);

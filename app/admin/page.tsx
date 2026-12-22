@@ -1,44 +1,120 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ChartNoAxesCombined, Clock3, Database, Layers, LockKeyhole, RefreshCw, Server, Users } from "lucide-react";
 import { SitePageShell } from "@/components/SitePageShell";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { accountRequest } from "@/lib/account-request";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { JobList, Activity, Workers, type Snapshot } from "./panels";
+import styles from "./admin.module.css";
 
-type Snapshot = {
-  accounts: number; expired: number; history: number;
-  jobs: { id: string; tool: string; status: string; attempt_count: number; worker_lease_expires_at: string | null; created_at: string }[];
-};
+const views = [
+  ["Overview", ChartNoAxesCombined], ["Jobs", Layers], ["Workers", Server], ["Retention", Database],
+] as const;
+type View = typeof views[number][0];
 
-export default function Admin() {
+export default function AdminPage() {
+  const [identity, setIdentity] = useState<string | null>();
+  useEffect(() => {
+    const client = getSupabaseBrowserClient();
+    if (!client) { setIdentity(null); return; }
+    const { data } = client.auth.onAuthStateChange((_, session) => setIdentity(session?.user.id ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (identity === undefined) return <p className={styles.loading} role="status">Checking access…</p>;
+  if (!identity) return <Access message="Log in with an administrator account to view conversion activity." />;
+  return <Dashboard key={identity} />;
+}
+
+function Access({ message, retry }: { message: string; retry?: () => void }) {
+  return <SitePageShell>
+    <section className={styles.gate}>
+      <LockKeyhole size={32} />
+      <h1>Administrator access</h1>
+      <p role="status">{message}</p>
+      {retry && <button className="button-secondary" onClick={retry}>Check again</button>}
+      <Link href="/" className="underline">Return to Convertiva</Link>
+    </section>
+  </SitePageShell>;
+}
+
+function Dashboard() {
+  const [view, setView] = useState<View>("Overview");
   const [stats, setStats] = useState<Snapshot>();
   const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(true);
+  const lock = useRef(false);
+
   async function refresh(id?: string) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    let notice = "";
     try {
-      if (id) await accountRequest("/api/admin?id=" + encodeURIComponent(id), "POST");
+      if (id) {
+        try {
+          await accountRequest("/api/admin?id=" + encodeURIComponent(id), "POST");
+          notice = "Job returned to the queue.";
+        } catch { notice = "Could not retry this job. Check its current status."; }
+      }
       setStats(await accountRequest<Snapshot>("/api/admin"));
-      setMessage(id ? "Job requeued." : "");
-    } catch (err) {
+      setMessage(notice);
+    } catch (error) {
       setStats(undefined);
-      setMessage(err instanceof Error ? err.message : "Could not load dashboard.");
+      setMessage(error instanceof Error ? error.message : "Could not load operations.");
+    } finally {
+      setBusy(false);
+      lock.current = false;
     }
   }
   useEffect(() => { void refresh(); }, []);
-  return <SitePageShell><section className="mx-auto max-w-5xl space-y-5 px-6 py-14">
-    <h1 className="text-4xl font-semibold">Conversion operations</h1>
-    <button className="button-secondary" onClick={() => refresh()}>Refresh</button>
-    <p role="status">{message}</p>
-    {stats && <>
-      <p>{stats.accounts} accounts · {stats.expired} expired jobs · {stats.history} expired history entries</p>
-      <p>Latest {stats.jobs.length} jobs · {stats.jobs.filter(job => job.status === "queued").length} waiting · {stats.jobs.filter(job => job.status === "failed").length} failed</p>
-      <div className="overflow-auto"><table className="w-full text-left [&_td]:py-3 [&_tr]:border-b">
-        <thead><tr><th>Created</th><th>Tool</th><th>Status</th><th>Attempts</th><th>Lease ends</th><th>Action</th></tr></thead>
-        <tbody>{stats.jobs.map(job => <tr key={job.id}>
-          <td>{new Date(job.created_at).toLocaleString()}<br/><small>{job.id.slice(0,12)}</small></td>
-          <td>{job.tool}</td><td>{job.status}</td><td>{job.attempt_count}</td>
-          <td>{job.worker_lease_expires_at ? new Date(job.worker_lease_expires_at).toLocaleTimeString() : "—"}</td>
-          <td>{job.status === "failed" && job.attempt_count < 3 && <button className="underline" onClick={() => refresh(job.id)}>Retry</button>}</td>
-        </tr>)}</tbody>
-      </table></div>
-    </>}
-  </section></SitePageShell>;
+  if (!stats) return busy ? <p role="status" className={styles.loading}>Loading operations…</p>
+    : <Access message={message} retry={() => refresh()} />;
+
+  const metrics = [
+    ["Accounts", stats.accounts, Users], ["Queued", stats.queued, Clock3],
+    ["Processing", stats.processing, Server], ["Awaiting cleanup", stats.expired + stats.history, Database],
+  ] as const;
+  return <div className={styles.shell}>
+    <aside className={styles.sidebar}>
+      <Link href="/" className={styles.brand}><Image src="/brand/logo.png" width={37} height={37} alt="" />Convertiva</Link>
+      <p>Administration</p>
+      <nav aria-label="Admin sections">
+        {views.map(([label, Icon]) => <button key={label} aria-current={view === label ? "page" : undefined}
+          onClick={() => { setView(label); setMessage(""); }}><Icon size={18} />{label}</button>)}
+      </nav>
+      <Link href="/" className={styles.back}><ArrowLeft size={17} />Back to site</Link>
+    </aside>
+    <main className={styles.main}>
+      <div className={styles.top}>
+        <div><h1>{view}</h1><p>Updated {new Date(stats.now).toLocaleTimeString()}</p></div>
+        <div className={styles.controls}>
+          <ThemeToggle />
+          <button className={styles.refresh} onClick={() => refresh()} disabled={busy}>
+            <RefreshCw size={16} />{busy ? "Updating" : "Refresh"}
+          </button>
+        </div>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {view === "Overview" && <>
+        <div className={styles.metrics}>{metrics.map(([label, value, Icon]) =>
+          <article key={label}><div><Icon size={17} />{label}</div><strong>{value?.toLocaleString() ?? "—"}</strong></article>
+        )}</div>
+        <Activity stats={stats} />
+      </>}
+      {(view === "Overview" || view === "Jobs") &&
+        <JobList key={view} stats={stats} compact={view === "Overview"} busy={busy} retry={refresh} expand={() => setView("Jobs")} />}
+      {view === "Workers" && <Workers stats={stats} />}
+      {view === "Retention" && <section className={styles.panel}>
+        <h2>Expired records awaiting cleanup</h2>
+        <div className={styles.row}><span>Conversion jobs · 1 hour</span><strong>{stats.expired}</strong></div>
+        <div className={styles.row}><span>Saved images · 24 hours</span><strong>{stats.history}</strong></div>
+        <p>The scheduled cleanup runs at 03:00 UTC. Each run handles up to 100 jobs and 500 image history entries. These counts track database records, not storage objects.</p>
+      </section>}
+    </main>
+  </div>;
 }
