@@ -1,13 +1,43 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { SitePageShell } from "@/components/SitePageShell";
 import { CONVERSION_OPERATIONS } from "@/lib/conversion-operations";
 import { runBrowserJob } from "@/lib/run-browser-job";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
+import {
+  type BatchItem as Item, beginBatch, cancelBatch, clearBatch, emptyBatch, endBatch,
+  getBatch, subscribeBatch, updateItems,
+} from "@/lib/batch-store";
+
 const operations = Object.values(CONVERSION_OPERATIONS).filter(item => item.tool !== "archive");
-type Item = { id: string; file: File; format: string; status: string; url?: string; formats: readonly string[]; tool: string };
+let observing = false;
+function watchIdentity() {
+  if (observing) return;
+  observing = true;
+  let owner: string | null | undefined;
+  getSupabaseBrowserClient()?.auth.onAuthStateChange((event,session)=>{
+    const id = session?.user.id ?? null;
+    if (event === "SIGNED_OUT" || (owner !== undefined && owner !== id)) clearBatch();
+    owner = id;
+  });
+}
+
+async function downloadAll(items:Item[]) {
+  const {default:JSZip} = await import("jszip");
+  const zip = new JSZip();
+  for (const [index,item] of items.entries()) {
+    if (!item.url) continue;
+    const name = item.file.name.replace(/\.[^.]+$/, "").replace(/[\\/]/g,"_");
+    zip.file((index+1)+"-"+name+"."+item.format,await (await fetch(item.url)).blob());
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await zip.generateAsync({type:"blob"}));
+  link.download = "convertiva-batch.zip";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
 
 async function convert(item: Item, signal: AbortSignal, report: (message: string) => void) {
   const body = new FormData();
@@ -23,18 +53,14 @@ async function convert(item: Item, signal: AbortSignal, report: (message: string
 }
 
 export default function BatchPage() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [busy, setBusy] = useState(false);
-  const active = useRef<AbortController | null>(null);
-  const urls = useRef(new Set<string>());
+  const {items,busy} = useSyncExternalStore(subscribeBatch,getBatch,emptyBatch);
+  const [archive,setArchive] = useState("");
   useEffect(() => {
-    const downloads = urls.current;
+    watchIdentity();
     function paste(event: ClipboardEvent) { if (event.clipboardData) add(event.clipboardData.files); }
     window.addEventListener("paste", paste);
     return () => {
       window.removeEventListener("paste", paste);
-      active.current?.abort();
-      downloads.forEach(url => URL.revokeObjectURL(url));
     };
   }, []);
 
@@ -44,41 +70,39 @@ export default function BatchPage() {
       const op = operations.find(item => (item.input.extensions as readonly string[]).includes(ext));
       const formats = op?.outputFormats ?? [];
       return { id: crypto.randomUUID(), file, tool: op?.tool ?? "", formats,
-        format: formats.find(value => value !== ext) ?? "", status: op ? "Ready" : "Unsupported file" };
+        format: formats.find(value=>value!==ext && ["webp","mp4","mp3","pdf"].includes(value)) ?? formats.find(value => value !== ext) ?? "", status: op ? "Ready" : "Unsupported file" };
     });
-    setItems(current => [...current, ...next]);
+    updateItems(current => [...current, ...next]);
   }
 
   function patch(id: string, changes: Partial<Item>) {
-    setItems(current => current.map(row => row.id === id ? { ...row, ...changes } : row));
+    updateItems(current => current.map(row => row.id === id ? { ...row, ...changes } : row));
   }
 
   async function start(queue: Item[]) {
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
+    const signal = beginBatch();
+    if (!signal) return;
     try {
       for (const row of queue) {
-        if (controller.signal.aborted) break;
+        if (signal.aborted) break;
         if (!row.format || row.url) continue;
         const report = (status: string) => patch(row.id, { status });
         report("Uploading…");
         try {
-          const blob = await convert(row, controller.signal, report);
-          controller.signal.throwIfAborted();
+          const blob = await convert(row, signal, report);
+          signal.throwIfAborted();
           const url = URL.createObjectURL(blob);
-          urls.current.add(url);
           patch(row.id, { status: "Finished", url });
         } catch (error) {
-          report(controller.signal.aborted ? "Cancelled" : error instanceof Error ? error.message : "Conversion failed.");
+          report(signal.aborted ? "Cancelled" : error instanceof Error ? error.message : "Conversion failed.");
         }
       }
-    } finally { active.current = null; setBusy(false); }
+    } finally { endBatch(signal); }
   }
 
   return <SitePageShell><section className="mx-auto max-w-4xl px-5 py-16">
     <h1 className="text-4xl font-semibold">Batch converter</h1>
-    <p className="my-4">Mix images, audio, videos and documents. Keep this tab open until you download your files.</p>
+    <p className="my-4">Mix images, audio, videos and documents. You can visit other pages in this tab while files convert. Refreshing, signing out or an hour of inactivity clears the batch.</p>
     <label className="block cursor-pointer rounded-2xl border border-dashed p-10 text-center" onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); add(e.dataTransfer.files); }}>
       Drop, paste or <span className="underline">choose files</span>
@@ -97,18 +121,25 @@ export default function BatchPage() {
         const next = items.slice();
         next.splice(index, 1);
         next.splice(index - 1, 0, row);
-        setItems(next);
+        updateItems(() => next);
       }}>Move up</button>}
       <button disabled={busy} onClick={() => {
-        if (row.url) { URL.revokeObjectURL(row.url); urls.current.delete(row.url); }
-        setItems(items.filter(item => item !== row));
+        if (row.url) { URL.revokeObjectURL(row.url);  }
+        updateItems(current=>current.filter(item=>item !== row));
       }}>Remove</button>
     </div>)}
     <div className="mt-6 flex items-center gap-4">
       <button className="rounded-xl bg-[var(--primary)] px-6 py-3 text-white disabled:opacity-50"
         disabled={!busy && !items.some(row => row.format && !row.url)}
-        onClick={() => busy ? active.current?.abort() : start(items)}>{busy ? "Cancel batch" : "Convert remaining"}</button>
+        onClick={() => busy ? cancelBatch() : start(items)}>{busy ? "Cancel batch" : "Convert remaining"}</button>
       <span>{items.filter(row => row.url).length} of {items.length} finished</span>
+      {!!items.length && <button disabled={busy} onClick={clearBatch}>Clear batch</button>}
+      {items.some(row=>row.url) && <button className="underline" disabled={busy || archive==="Preparing ZIP…"} onClick={async()=>{
+        setArchive("Preparing ZIP…");
+        try { await downloadAll(items); setArchive(""); }
+        catch { setArchive("Could not create a ZIP. Download files individually."); }
+      }}>Download ZIP</button>}
     </div>
+    <p role="status">{archive}</p>
   </section></SitePageShell>;
 }

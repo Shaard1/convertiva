@@ -20,17 +20,19 @@ export async function runBrowserJob(tool: string, body: FormData, update: (messa
   };
   if (signal?.aborted) { cancel(); signal.throwIfAborted(); }
   signal?.addEventListener("abort", cancel, { once: true });
-  update("Queued for conversion…");
-  const deadline = Date.now() + 55 * 60_000;
-  while (Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    const result = await fetch(url, { signal,
-      headers: { Authorization: "Bearer " + ticket }, cache: "no-store",
-    });
-    if (result.status === 429) continue;
-    await check(result);
-    if (result.status !== 202) return result.blob();
-    if ((await result.json()).status === "processing") update("Converting your file…");
-  }
-  throw new Error("Conversion timed out. Please try again.");
+  try {
+    update("Queued for conversion…");
+    const deadline = Date.now() + 55 * 60_000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      const result = await fetch(url, { signal,
+        headers: { Authorization: "Bearer " + ticket }, cache: "no-store",
+      });
+      if (result.status === 429) continue;
+      await check(result);
+      if (result.status !== 202) return result.blob();
+      if ((await result.json()).status === "processing") update("Converting your file…");
+    }
+    throw new Error("Conversion timed out. Please try again.");
+  } finally { signal?.removeEventListener("abort",cancel); }
 }
