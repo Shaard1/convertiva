@@ -10,6 +10,7 @@ import { formatFileSize } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import type { ConversionHistoryItem } from "@/types/converter";
 
+import { BillingPanel } from "./billing-panel";
 import { Activity, Favorites } from "./activity";
 import styles from "./account.module.css";
 import type { AuthUser } from "@/types/auth";
@@ -24,7 +25,7 @@ export default function Account() {
 }
 
 function Dashboard({user,usage}:{user:AuthUser; usage:UserUsage|null}) {
-  const [view,setView] = useState("Overview");
+  const [view,setView] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("billing") ? "Settings" : "Overview");
   const [favorites,setFavorites] = useState<string[]>();
   const [history, setHistory] = useState<ConversionHistoryItem[]>([]);
   const [message, setMessage] = useState("");
@@ -43,13 +44,6 @@ function Dashboard({user,usage}:{user:AuthUser; usage:UserUsage|null}) {
     }
     return () => { active = false; };
   }, [user]);
-
-  async function billing(portal: boolean) {
-    try {
-      const { url } = await accountRequest<{ url: string }>("/api/billing" + (portal ? "?portal" : ""), "POST");
-      window.location.assign(url);
-    } catch { setMessage("Test billing is unavailable. Check the sandbox configuration."); }
-  }
 
   async function remove(id: string) {
     if (!confirm(id === "all" ? "Permanently delete all saved image history?" : "Permanently delete this file?")) return;
@@ -96,11 +90,7 @@ function Dashboard({user,usage}:{user:AuthUser; usage:UserUsage|null}) {
         const result = await getSupabaseBrowserClient()?.auth.signOut({scope:"others"});
         setMessage(result && !result.error ? "Other sessions signed out. Existing access tokens expire normally." : "Could not sign out other sessions.");
       }}>Sign out on other devices</button></section>
-      {process.env.NEXT_PUBLIC_TEST_BILLING === "true" && <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Test subscription · 300 daily conversions</h2>
-        <button className="button-primary" onClick={() => billing(false)}>Open test checkout</button>
-        <button className="ml-3 underline" onClick={() => billing(true)}>Invoices and cancellation</button>
-      </section>}
+      {process.env.NEXT_PUBLIC_TEST_BILLING === "true" && <BillingPanel/>}
       <details className={styles.panel}><summary>Delete account</summary>
         <p>This permanently removes your account and API keys. Clear your image history and sign in again first.</p>
         <form onSubmit={async event=>{

@@ -1,3 +1,4 @@
+import { subscriptionState } from "./subscription-state";
 import Stripe from "stripe";
 import { PublicApiError } from "@/lib/api/http";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
@@ -13,11 +14,13 @@ export function testBilling() {
 
 export async function syncPlan(customer: string) {
   const { stripe, price } = testBilling();
-  const subscriptions = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
-  const active = subscriptions.data.some(sub => ["active", "trialing"].includes(sub.status) &&
-    sub.items.data.some(item => item.price.id === price));
+  const subscriptions: Stripe.Subscription[] = [];
+  for await (const sub of stripe.subscriptions.list({ customer, status: "all", limit: 100 })) {
+    subscriptions.push(sub);
+  }
+  const state = subscriptionState(subscriptions, price);
   const { error } = await getSupabaseAdminClient()!.from("test_billing")
-    .update({ active }).eq("customer", customer);
+    .update({ active: state.active }).eq("customer", customer);
   if (error) throw error;
-  return active;
+  return state;
 }
