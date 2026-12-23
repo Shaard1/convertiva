@@ -1,1 +1,3 @@
 Build locally with `docker build -t convertiva-specialist:local workers/specialist`. Use a dedicated self-hosted runner with rootless Docker. Set SPECIALIST_ENABLED=true only after testing the image. Each request uses a fresh container with no network and a temporary memory-backed filesystem. OCR defaults to English. CAD support is DXF model space to SVG. This path requires a Docker host and cannot run on Vercel functions.
+
+After building the image, run `node workers/specialist/check-runtime.mjs` from the project root. The check pipes small SVG and DXF fixtures through isolated containers and checks PNG dimensions, PDF boundaries and SVG geometry. It requires no credentials or queue. Presentation, ebook, font and OCR conversions still need separate fixtures.
